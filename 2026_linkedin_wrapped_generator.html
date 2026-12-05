@@ -6,8 +6,6 @@
   <title>2026 LinkedIn Wrapped — Corporate Survival Edition</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- html2canvas for exporting Wrapped slides as crisp PNG images -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk for bold Spotify Wrapped typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -27,7 +25,6 @@
   </script>
 
   <style>
-    /* Custom scrollbar & subtle visual polish */
     body {
       background-color: #0b0b0f;
       color: #f4f4f6;
@@ -38,29 +35,22 @@
       transition: width 0.25s ease;
     }
 
-    /* Fixed 4:5 LinkedIn Portrait Carousel Card Dimensions (scales cleanly to 1080x1350 on PNG export) */
-    .wrapped-card {
+    /* Responsive 4:5 Portrait Card Canvas Display (Backed by native 1080x1350 HD buffer) */
+    .wrapped-canvas {
       width: 360px;
       height: 450px;
-      position: relative;
-      overflow: hidden;
       border-radius: 24px;
+      display: block;
       user-select: none;
       flex-shrink: 0;
       box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
     }
 
     @media (max-width: 400px) {
-      .wrapped-card {
+      .wrapped-canvas {
         width: 320px;
         height: 400px;
       }
-    }
-
-    /* Subtle noise grain overlay for authentic Spotify Wrapped print texture */
-    .grain-overlay {
-      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0);
-      background-size: 14px 14px;
     }
   </style>
 </head>
@@ -140,9 +130,9 @@
               ←
             </button>
 
-            <!-- Active Slide Mount Point -->
+            <!-- Active Slide Canvas Mount Point -->
             <div id="active-slide-stage" class="relative">
-              <!-- Active card rendered here -->
+              <canvas id="active-story-canvas" width="1080" height="1350" class="wrapped-canvas"></canvas>
             </div>
 
             <button onclick="nextSlide()" aria-label="Next slide" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-90 transition flex items-center justify-center text-white font-bold border border-white/10 cursor-pointer">
@@ -156,7 +146,7 @@
           </div>
         </div>
 
-        <!-- ALL 6 GALLERY GRID VIEW (Hidden by default, also used as clean offscreen/onscreen render source for PNG exports) -->
+        <!-- ALL 6 GALLERY GRID VIEW -->
         <div id="grid-view-container" class="hidden w-full">
           <p class="text-xs text-zinc-400 text-center mb-4">
             Click any card to download it individually, or use <strong class="text-white">"Download All 6 PNGs"</strong> above for your LinkedIn carousel.
@@ -263,9 +253,6 @@
     </div>
   </main>
 
-  <!-- Hidden Offscreen Render Container for High-Res PNG Exports -->
-  <div id="export-staging-area" class="fixed -left-[9999px] top-0 pointer-events-none" aria-hidden="true"></div>
-
   <script>
     // ==========================================
     // 1. APPLICATION STATE & PRESET DATA
@@ -280,7 +267,6 @@
       emailable: 94,
       inmails: 47,
       searches: 1408,
-      mutedCount: 194,
       persona: 'The Camera-Off Ninja',
     };
 
@@ -295,407 +281,1052 @@
 
     const randomPresets = [
       {
-        name: 'Erwin Lomibao',
+        name: 'Lauren Tsai',
         role: 'Chief Circle-Back Officer',
         meetings: 528,
         emailable: 97,
         inmails: 63,
         searches: 2190,
-        mutedCount: 241,
         persona: 'The Passive-Aggressive Visionary',
       },
       {
-        name: 'Erwin Lomibao',
+        name: 'Maya Lin-Chen',
         role: 'VP of Low-Hanging Fruit',
         meetings: 365,
         emailable: 91,
         inmails: 84,
         searches: 1842,
-        mutedCount: 158,
         persona: 'The Camera-Off Ninja',
       },
       {
-        name: 'Erwin Lomibao',
+        name: 'Devon Brooks',
         role: 'Director of Unread Slacks',
         meetings: 489,
         emailable: 96,
         inmails: 31,
         searches: 940,
-        mutedCount: 212,
         persona: 'The Slack Huddle Escapist',
       },
       {
-        name: 'Erwin Lomibao',
+        name: 'Priya Nair',
         role: 'Principal Alignment Evangelist',
         meetings: 614,
         emailable: 99,
         inmails: 112,
         searches: 3410,
-        mutedCount: 309,
         persona: "The 'Quick Sync' Survivor",
       },
     ];
 
     // ==========================================
-    // 2. SLIDE HTML GENERATORS (6 WRAPPED CARDS)
+    // 2. CANVAS 2D DRAWING PRIMITIVES (1080x1350)
     // ==========================================
-    function getSlideHTML(index) {
+    const FONT_SANS = '"Plus Jakarta Sans", Inter, system-ui, sans-serif';
+    const FONT_DISPLAY = '"Space Grotesk", "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+
+    // Cross-browser rounded rectangle path helper
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    // Subtle dot grain texture matching Spotify Wrapped print aesthetic
+    function drawGrainOverlay(ctx, dotColor = 'rgba(255, 255, 255, 0.065)') {
+      ctx.save();
+      ctx.fillStyle = dotColor;
+      const step = 42;
+      for (let gx = 21; gx < 1080; gx += step) {
+        for (let gy = 21; gy < 1350; gy += step) {
+          ctx.beginPath();
+          ctx.arc(gx, gy, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Automatically shrinks font size if text exceeds maxWidth so nothing ever overflows or clips
+    function drawFittedText(ctx, text, x, y, maxWidth, {
+      weight = '800',
+      size = 48,
+      minSize = 18,
+      family = FONT_SANS,
+      color = '#FFFFFF',
+      align = 'left',
+      baseline = 'alphabetic',
+    } = {}) {
+      ctx.save();
+      let currentSize = size;
+      ctx.font = `${weight} ${currentSize}px ${family}`;
+      while (ctx.measureText(text).width > maxWidth && currentSize > minSize) {
+        currentSize -= 1;
+        ctx.font = `${weight} ${currentSize}px ${family}`;
+      }
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = baseline;
+      ctx.fillText(text, x, y);
+      ctx.restore();
+      return currentSize;
+    }
+
+    // Wraps multi-line paragraph text cleanly at word boundaries
+    function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, {
+      weight = '700',
+      size = 34,
+      family = FONT_SANS,
+      color = '#FFFFFF',
+      align = 'left',
+      maxLines = 4,
+    } = {}) {
+      ctx.save();
+      ctx.font = `${weight} ${size}px ${family}`;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'top';
+
+      const words = String(text).split(/\s+/);
+      const lines = [];
+      let currentLine = '';
+
+      for (let i = 0; i < words.length; i++) {
+        const testLine = currentLine ? `${currentLine} ${words[i]}` : words[i];
+        if (ctx.measureText(testLine).width <= maxWidth) {
+          currentLine = testLine;
+        } else {
+          if (currentLine) lines.push(currentLine);
+          currentLine = words[i];
+        }
+      }
+      if (currentLine) lines.push(currentLine);
+
+      const visibleLines = lines.slice(0, maxLines);
+      visibleLines.forEach((line, idx) => {
+        ctx.fillText(line, x, y + idx * lineHeight);
+      });
+
+      ctx.restore();
+      return y + visibleLines.length * lineHeight;
+    }
+
+    // Draws an auto-sized pill badge with exact horizontal and vertical text centering
+    function drawPillBadge(ctx, text, anchorX, y, {
+      anchor = 'left', // 'left' or 'right'
+      bgColor = '#FFFFFF',
+      textColor = '#000000',
+      borderColor = null,
+      fontSize = 31,
+      weight = '800',
+      padX = 34,
+      height = 64,
+    } = {}) {
+      ctx.save();
+      ctx.font = `${weight} ${fontSize}px ${FONT_SANS}`;
+      const textWidth = ctx.measureText(text).width;
+      const boxW = Math.ceil(textWidth + padX * 2);
+      const boxX = anchor === 'right' ? anchorX - boxW : anchorX;
+
+      drawRoundRect(ctx, boxX, y, boxW, height, height / 2);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+
+      if (borderColor) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = borderColor;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, boxX + boxW / 2, y + height / 2 + 1);
+      ctx.restore();
+
+      return { x: boxX, width: boxW, height };
+    }
+
+    // Draws the LinkedIn "in" square badge with exact centering
+    function drawInBadge(ctx, x, y, size, bgColor, textColor, radius = 20) {
+      ctx.save();
+      drawRoundRect(ctx, x, y, size, size, radius);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+
+      ctx.fillStyle = textColor;
+      ctx.font = `800 ${Math.round(size * 0.52)}px ${FONT_SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('in', x + size / 2, y + size / 2 + 2);
+      ctx.restore();
+    }
+
+    // ==========================================
+    // 3. UNIFIED 6-SLIDE CANVAS RENDERER
+    // ==========================================
+    function renderSlideToCanvas(canvas, index) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 1080, 1350);
+
       const m = Number(state.meetings) || 412;
       const pct = Math.min(100, Math.max(1, Number(state.emailable) || 94));
       const emailableCount = Math.round((m * pct) / 100);
       const inmails = Number(state.inmails) || 47;
       const searches = Number(state.searches) || 1408;
       const muted = Math.round(m * 0.47);
-      const safeName = escapeHTML(state.name || 'Corporate Warrior');
-      const safeRole = escapeHTML(state.role || 'Thought Leader');
-      const safePersona = escapeHTML(state.persona);
+      const safeName = (state.name || 'Corporate Warrior').trim();
+      const safeRole = (state.role || 'Thought Leader').trim();
+      const safePersona = state.persona || 'The Camera-Off Ninja';
 
       switch (index) {
         // ------------------------------------------
         // SLIDE 1: COVER CARD
         // ------------------------------------------
-        case 0:
-          return `
-            <div class="wrapped-card bg-[#0D0D11] text-white p-6 flex flex-col justify-between grain-overlay border border-white/15">
-              <!-- Neo-brutalist SVG geometric artwork -->
-              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
-                <circle cx="310" cy="70" r="115" fill="#7C3AED" fill-opacity="0.85"/>
-                <path d="M-30 330 C 70 250, 170 410, 390 290 L 390 470 L -30 470 Z" fill="#CCFF00"/>
-                <circle cx="65" cy="145" r="28" stroke="#FF2E93" stroke-width="8"/>
-                <rect x="255" y="210" width="64" height="64" rx="16" transform="rotate(18 255 210)" fill="#FF2E93"/>
-              </svg>
+        case 0: {
+          // Base background
+          ctx.fillStyle = '#0D0D11';
+          ctx.fillRect(0, 0, 1080, 1350);
+          drawGrainOverlay(ctx);
 
-              <!-- Top Tag -->
-              <div class="relative z-10 flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-white text-black font-black text-[11px] uppercase tracking-wider">
-                  2026 WRAPPED
-                </span>
-                <span class="px-2.5 py-1 rounded-full bg-black/70 border border-white/20 text-[#CCFF00] font-extrabold text-[11px]">
-                  WORK EDITION
-                </span>
-              </div>
+          // Top-right purple circle
+          ctx.save();
+          ctx.fillStyle = 'rgba(124, 58, 237, 0.88)';
+          ctx.beginPath();
+          ctx.arc(930, 210, 345, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
 
-              <!-- Center Bold Headline -->
-              <div class="relative z-10 my-auto">
-                <p class="text-[#CCFF00] font-extrabold text-xs uppercase tracking-widest mb-2">
-                  ${safeName} • ${safeRole}
-                </p>
-                <h2 class="font-display font-black text-[42px] leading-[0.95] tracking-tight text-white drop-shadow">
-                  YOUR YEAR IN<br/>
-                  <span class="text-[#CCFF00] bg-black px-2 py-0.5 inline-block mt-1 -rotate-1">CORPORATE</span><br/>
-                  SURVIVAL.
-                </h2>
-                <p class="mt-4 text-xs font-bold text-zinc-200 bg-black/65 backdrop-blur-sm p-3 rounded-2xl border border-white/10">
-                  You spent 2,080 hours pretending your Wi-Fi was acting up right before 5 PM.
-                </p>
-              </div>
+          // Pink hollow ring
+          ctx.save();
+          ctx.strokeStyle = '#FF2E93';
+          ctx.lineWidth = 24;
+          ctx.beginPath();
+          ctx.arc(195, 435, 84, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
 
-              <!-- Bottom Strip (On Lime Wave) -->
-              <div class="relative z-10 flex items-center justify-between text-black pt-2">
-                <div class="font-black text-xs tracking-tight uppercase">
-                  TOP 0.5% OF NODDING ON ZOOM
-                </div>
-                <div class="w-7 h-7 rounded-lg bg-black text-[#CCFF00] font-black text-sm flex items-center justify-center">
-                  in
-                </div>
-              </div>
-            </div>
-          `;
+          // Rotated pink rounded square
+          ctx.save();
+          ctx.translate(860, 725);
+          ctx.rotate((18 * Math.PI) / 180);
+          drawRoundRect(ctx, -96, -96, 192, 192, 48);
+          ctx.fillStyle = '#FF2E93';
+          ctx.fill();
+          ctx.restore();
+
+          // Bottom acid-lime wave
+          ctx.save();
+          ctx.fillStyle = '#CCFF00';
+          ctx.beginPath();
+          ctx.moveTo(0, 990);
+          ctx.bezierCurveTo(240, 810, 540, 1180, 1080, 900);
+          ctx.lineTo(1080, 1350);
+          ctx.lineTo(0, 1350);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Top Badges
+          drawPillBadge(ctx, '2026 WRAPPED', 72, 72, {
+            anchor: 'left',
+            bgColor: '#FFFFFF',
+            textColor: '#000000',
+            fontSize: 30,
+          });
+
+          drawPillBadge(ctx, 'WORK EDITION', 1008, 72, {
+            anchor: 'right',
+            bgColor: 'rgba(13, 13, 17, 0.78)',
+            textColor: '#CCFF00',
+            borderColor: 'rgba(255, 255, 255, 0.25)',
+            fontSize: 30,
+          });
+
+          // Prominent Name & Job Title (stacked on two large lines so neither gets squeezed)
+          drawFittedText(ctx, safeName, 72, 262, 936, {
+            weight: '700',
+            size: 68,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+
+          drawFittedText(ctx, safeRole.toUpperCase(), 72, 322, 936, {
+            weight: '800',
+            size: 38,
+            family: FONT_SANS,
+            color: '#CCFF00',
+          });
+
+          // Headline Line 1: YOUR YEAR IN
+          drawFittedText(ctx, 'YOUR YEAR IN', 72, 520, 936, {
+            weight: '700',
+            size: 120,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+
+          // Headline Line 2: Rotated Black Box with CORPORATE
+          ctx.save();
+          ctx.font = `700 120px ${FONT_DISPLAY}`;
+          const corpTextW = ctx.measureText('CORPORATE').width;
+          const corpBoxW = corpTextW + 52;
+          const corpBoxH = 136;
+          ctx.translate(72 + corpBoxW / 2, 550 + corpBoxH / 2);
+          ctx.rotate((-1.5 * Math.PI) / 180);
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(-corpBoxW / 2, -corpBoxH / 2, corpBoxW, corpBoxH);
+          ctx.fillStyle = '#CCFF00';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('CORPORATE', 0, 4);
+          ctx.restore();
+
+          // Headline Line 3: SURVIVAL.
+          drawFittedText(ctx, 'SURVIVAL.', 72, 808, 936, {
+            weight: '700',
+            size: 120,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+
+          // Wi-Fi Callout Card
+          ctx.save();
+          drawRoundRect(ctx, 72, 855, 936, 175, 44);
+          ctx.fillStyle = 'rgba(13, 13, 17, 0.78)';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.stroke();
+          ctx.restore();
+
+          drawWrappedText(
+            ctx,
+            "You spent 2,080 hours pretending your Wi-Fi was acting up right before 5 PM.",
+            114,
+            896,
+            852,
+            48,
+            { weight: '700', size: 35, color: '#F4F4F5', maxLines: 2 }
+          );
+
+          // Bottom Footer on Acid Lime
+          drawFittedText(ctx, 'TOP 0.5% OF NODDING ON ZOOM', 72, 1252, 820, {
+            weight: '800',
+            size: 34,
+            color: '#000000',
+          });
+
+          drawInBadge(ctx, 924, 1196, 84, '#000000', '#CCFF00', 22);
+          break;
+        }
 
         // ------------------------------------------
-        // SLIDE 2: MEETINGS & ZOOM FATIGUE
+        // SLIDE 2: MEETING SPIRAL
         // ------------------------------------------
-        case 1:
-          return `
-            <div class="wrapped-card bg-[#1D35F5] text-white p-6 flex flex-col justify-between grain-overlay">
-              <!-- Kinetic Concentric Rings SVG -->
-              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
-                <circle cx="180" cy="195" r="165" stroke="#FF6B2B" stroke-width="26" stroke-opacity="0.35"/>
-                <circle cx="180" cy="195" r="115" stroke="#CCFF00" stroke-width="18" stroke-opacity="0.35"/>
-                <path d="M0 375 Q 90 345 180 375 T 360 375 L 360 450 L 0 450 Z" fill="#0D0D11"/>
-              </svg>
+        case 1: {
+          ctx.fillStyle = '#1D35F5';
+          ctx.fillRect(0, 0, 1080, 1350);
+          drawGrainOverlay(ctx);
 
-              <div class="relative z-10 flex items-center justify-between">
-                <span class="text-xs font-black uppercase tracking-widest text-[#CCFF00]">
-                  MEETING SPIRAL
-                </span>
-                <span class="text-xs font-extrabold bg-black/30 px-2.5 py-1 rounded-full">
-                  📅 CALENDAR DAMAGE
-                </span>
-              </div>
+          // Concentric Kinetic Rings
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 107, 43, 0.35)';
+          ctx.lineWidth = 78;
+          ctx.beginPath();
+          ctx.arc(540, 585, 495, 0, Math.PI * 2);
+          ctx.stroke();
 
-              <div class="relative z-10 my-auto text-center">
-                <p class="text-xs font-extrabold uppercase tracking-wider text-blue-100 mb-1">
-                  You survived
-                </p>
-                <div class="font-display font-black text-[76px] leading-none tracking-tighter text-[#CCFF00] drop-shadow-md">
-                  ${m}
-                </div>
-                <p class="font-extrabold text-xl tracking-tight mt-1">
-                  Zoom &amp; Teams Calls
-                </p>
+          ctx.strokeStyle = 'rgba(204, 255, 0, 0.35)';
+          ctx.lineWidth = 54;
+          ctx.beginPath();
+          ctx.arc(540, 585, 345, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
 
-                <div class="mt-4 bg-[#FF6B2B] text-black p-3.5 rounded-2xl shadow-lg transform -rotate-1">
-                  <p class="font-black text-2xl leading-none">${emailableCount} (${pct}%)</p>
-                  <p class="text-xs font-extrabold mt-1">
-                    could have been a 2-sentence email.
-                  </p>
-                </div>
-              </div>
+          // Dark Bottom Wave
+          ctx.save();
+          ctx.fillStyle = '#0D0D11';
+          ctx.beginPath();
+          ctx.moveTo(0, 1125);
+          ctx.quadraticCurveTo(270, 1045, 540, 1125);
+          ctx.quadraticCurveTo(810, 1205, 1080, 1125);
+          ctx.lineTo(1080, 1350);
+          ctx.lineTo(0, 1350);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
 
-              <div class="relative z-10 flex items-center justify-between text-xs pt-2">
-                <div>
-                  <span class="text-zinc-400 block text-[10px] uppercase font-bold">Top Catchphrase</span>
-                  <span class="font-extrabold text-white">"Sorry, I was on mute" (${muted}x)</span>
-                </div>
-                <span class="font-black text-[#CCFF00]">2026</span>
-              </div>
-            </div>
-          `;
+          // Header
+          drawFittedText(ctx, 'MEETING SPIRAL', 72, 114, 480, {
+            weight: '800',
+            size: 34,
+            color: '#CCFF00',
+          });
+
+          drawPillBadge(ctx, '📅 CALENDAR DAMAGE', 1008, 72, {
+            anchor: 'right',
+            bgColor: 'rgba(0, 0, 0, 0.32)',
+            textColor: '#FFFFFF',
+            fontSize: 30,
+          });
+
+          // Hero Center Stat
+          drawFittedText(ctx, 'YOU SURVIVED', 540, 340, 800, {
+            weight: '800',
+            size: 34,
+            color: '#DBEAFE',
+            align: 'center',
+          });
+
+          drawFittedText(ctx, String(m), 540, 555, 920, {
+            weight: '700',
+            size: 225,
+            family: FONT_DISPLAY,
+            color: '#CCFF00',
+            align: 'center',
+          });
+
+          drawFittedText(ctx, 'Zoom & Teams Calls', 540, 648, 920, {
+            weight: '800',
+            size: 62,
+            color: '#FFFFFF',
+            align: 'center',
+          });
+
+          // Tilted Orange Callout Card
+          ctx.save();
+          ctx.translate(540, 845);
+          ctx.rotate((-1.2 * Math.PI) / 180);
+          drawRoundRect(ctx, -468, -118, 936, 236, 48);
+          ctx.fillStyle = '#FF6B2B';
+          ctx.fill();
+
+          ctx.fillStyle = '#000000';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `800 72px ${FONT_SANS}`;
+          ctx.fillText(`${emailableCount} (${pct}%)`, 0, -28);
+
+          ctx.font = `800 36px ${FONT_SANS}`;
+          ctx.fillText('could have been a 2-sentence email.', 0, 44);
+          ctx.restore();
+
+          // Footer on Dark Wave
+          drawFittedText(ctx, 'TOP CATCHPHRASE', 72, 1218, 700, {
+            weight: '700',
+            size: 28,
+            color: '#A1A1AA',
+          });
+
+          drawFittedText(ctx, `"Sorry, I was on mute" (${muted}x)`, 72, 1272, 790, {
+            weight: '800',
+            size: 36,
+            color: '#FFFFFF',
+          });
+
+          drawFittedText(ctx, '2026', 1008, 1272, 180, {
+            weight: '800',
+            size: 38,
+            color: '#CCFF00',
+            align: 'right',
+          });
+          break;
+        }
 
         // ------------------------------------------
         // SLIDE 3: TOP CORPORATE BUZZWORDS
         // ------------------------------------------
-        case 2:
-          return `
-            <div class="wrapped-card bg-[#FF2A85] text-[#111111] p-6 flex flex-col justify-between grain-overlay">
-              <!-- Bold diagonal stripes SVG -->
-              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
-                <rect x="-40" y="30" width="440" height="48" transform="rotate(-8 180 54)" fill="#FFE600" fill-opacity="0.4"/>
-                <circle cx="325" cy="390" r="85" fill="#111111"/>
-              </svg>
+        case 2: {
+          ctx.fillStyle = '#FF2A85';
+          ctx.fillRect(0, 0, 1080, 1350);
+          drawGrainOverlay(ctx);
 
-              <div class="relative z-10">
-                <span class="inline-block px-3 py-1 rounded-full bg-[#111111] text-[#FFE600] font-black text-[11px] uppercase tracking-wider">
-                  YOUR TOP BUZZWORDS
-                </span>
-                <h3 class="font-display font-black text-3xl leading-none tracking-tight text-white mt-2.5 drop-shadow">
-                  You spoke fluent<br/>Corporate Jargon.
-                </h3>
-              </div>
+          // Diagonal yellow stripe
+          ctx.save();
+          ctx.translate(540, 165);
+          ctx.rotate((-8 * Math.PI) / 180);
+          ctx.fillStyle = 'rgba(255, 230, 0, 0.4)';
+          ctx.fillRect(-660, -72, 1320, 144);
+          ctx.restore();
 
-              <!-- Ranked List (Spotify Top Songs Style) -->
-              <div class="relative z-10 space-y-2 my-auto">
-                <div class="flex items-center gap-3 bg-[#111111] text-white px-3.5 py-2.5 rounded-2xl shadow-md">
-                  <span class="font-display font-black text-xl text-[#FFE600] w-5">1</span>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-extrabold text-sm truncate">"Let's Circle Back"</p>
-                    <p class="text-[10px] text-zinc-400">Translation: Never happening</p>
-                  </div>
-                  <span class="text-xs font-black text-[#FFE600]">142x</span>
-                </div>
+          // Dark circle bottom right
+          ctx.save();
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.arc(975, 1170, 255, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
 
-                <div class="flex items-center gap-3 bg-white text-[#111111] px-3.5 py-2.5 rounded-2xl shadow-md">
-                  <span class="font-display font-black text-xl text-[#FF2A85] w-5">2</span>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-extrabold text-sm truncate">"Per My Last Email"</p>
-                    <p class="text-[10px] text-zinc-600">Peak passive-aggression</p>
-                  </div>
-                  <span class="text-xs font-black text-[#FF2A85]">89x</span>
-                </div>
+          // Top Badge & Heading
+          drawPillBadge(ctx, 'YOUR TOP BUZZWORDS', 72, 72, {
+            anchor: 'left',
+            bgColor: '#111111',
+            textColor: '#FFE600',
+            fontSize: 30,
+          });
 
-                <div class="flex items-center gap-3 bg-white text-[#111111] px-3.5 py-2.5 rounded-2xl shadow-md">
-                  <span class="font-display font-black text-xl text-[#FF2A85] w-5">3</span>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-extrabold text-sm truncate">"Low-Hanging Fruit"</p>
-                    <p class="text-[10px] text-zinc-600">Nobody picked it</p>
-                  </div>
-                  <span class="text-xs font-black text-[#FF2A85]">74x</span>
-                </div>
+          drawFittedText(ctx, 'You spoke fluent', 72, 235, 936, {
+            weight: '700',
+            size: 86,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+          drawFittedText(ctx, 'Corporate Jargon.', 72, 325, 936, {
+            weight: '700',
+            size: 86,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
 
-                <div class="flex items-center gap-3 bg-white text-[#111111] px-3.5 py-2.5 rounded-2xl shadow-md">
-                  <span class="font-display font-black text-xl text-[#FF2A85] w-5">4</span>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-extrabold text-sm truncate">"Take This Offline"</p>
-                    <p class="text-[10px] text-zinc-600">Abort mission immediately</p>
-                  </div>
-                  <span class="text-xs font-black text-[#FF2A85]">53x</span>
-                </div>
-              </div>
+          // Ranked Buzzword Rows
+          const buzzwords = [
+            {
+              rank: '1',
+              phrase: '"Let\'s Circle Back"',
+              sub: 'Translation: Never happening',
+              count: '142x',
+              dark: true,
+            },
+            {
+              rank: '2',
+              phrase: '"Per My Last Email"',
+              sub: 'Peak passive-aggression',
+              count: '89x',
+              dark: false,
+            },
+            {
+              rank: '3',
+              phrase: '"Low-Hanging Fruit"',
+              sub: 'Nobody picked it',
+              count: '74x',
+              dark: false,
+            },
+            {
+              rank: '4',
+              phrase: '"Take This Offline"',
+              sub: 'Abort mission immediately',
+              count: '53x',
+              dark: false,
+            },
+          ];
 
-              <div class="relative z-10 flex items-center justify-between text-white font-black text-xs pt-1">
-                <span>BUZZWORD AURA: UNMATCHED</span>
-                <span class="text-[#FFE600]">2026</span>
-              </div>
-            </div>
-          `;
+          buzzwords.forEach((item, idx) => {
+            const rowY = 385 + idx * 202;
+            const rowH = 176;
+
+            ctx.save();
+            drawRoundRect(ctx, 72, rowY, 936, rowH, 44);
+            ctx.fillStyle = item.dark ? '#111111' : '#FFFFFF';
+            ctx.fill();
+            ctx.restore();
+
+            // Rank Number
+            drawFittedText(ctx, item.rank, 134, rowY + rowH / 2 + 2, 70, {
+              weight: '700',
+              size: 62,
+              family: FONT_DISPLAY,
+              color: item.dark ? '#FFE600' : '#FF2A85',
+              align: 'center',
+              baseline: 'middle',
+            });
+
+            // Phrase
+            drawFittedText(ctx, item.phrase, 200, rowY + 72, 620, {
+              weight: '800',
+              size: 42,
+              color: item.dark ? '#FFFFFF' : '#111111',
+            });
+
+            // Subtitle
+            drawFittedText(ctx, item.sub, 200, rowY + 124, 620, {
+              weight: '600',
+              size: 29,
+              color: item.dark ? '#A1A1AA' : '#52525B',
+            });
+
+            // Count on Right
+            drawFittedText(ctx, item.count, 968, rowY + rowH / 2 + 2, 150, {
+              weight: '800',
+              size: 38,
+              color: item.dark ? '#FFE600' : '#FF2A85',
+              align: 'right',
+              baseline: 'middle',
+            });
+          });
+
+          // Footer
+          drawFittedText(ctx, 'BUZZWORD AURA: UNMATCHED', 72, 1272, 780, {
+            weight: '800',
+            size: 34,
+            color: '#FFFFFF',
+          });
+
+          drawFittedText(ctx, '2026', 1008, 1272, 160, {
+            weight: '800',
+            size: 36,
+            color: '#FFE600',
+            align: 'right',
+          });
+          break;
+        }
 
         // ------------------------------------------
-        // SLIDE 4: LINKEDIN SEARCHES & RECRUITER INMAILS
+        // SLIDE 4: LINKEDIN CLOUT REPORT
         // ------------------------------------------
-        case 3:
-          return `
-            <div class="wrapped-card bg-[#0E1329] text-white p-6 flex flex-col justify-between grain-overlay">
-              <!-- Cyber Teal & Coral Geometric Shapes -->
-              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
-                <path d="M0 0 L220 0 L130 160 L0 160 Z" fill="#00D2B8" fill-opacity="0.22"/>
-                <circle cx="310" cy="270" r="105" fill="#FF5A5F" fill-opacity="0.85"/>
-                <rect x="20" y="340" width="160" height="80" rx="20" fill="#00D2B8" fill-opacity="0.2"/>
-              </svg>
+        case 3: {
+          ctx.fillStyle = '#0E1329';
+          ctx.fillRect(0, 0, 1080, 1350);
+          drawGrainOverlay(ctx);
 
-              <div class="relative z-10 flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-[#00D2B8] text-black font-black text-[11px] uppercase">
-                  LINKEDIN CLOUT REPORT
-                </span>
-                <span class="text-lg">👀</span>
-              </div>
+          // Teal Polygon top-left
+          ctx.save();
+          ctx.fillStyle = 'rgba(0, 210, 184, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(660, 0);
+          ctx.lineTo(390, 480);
+          ctx.lineTo(0, 480);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
 
-              <div class="relative z-10 space-y-4 my-auto">
-                <div class="bg-white/10 backdrop-blur-md border border-white/15 p-4 rounded-2xl">
-                  <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#00D2B8]">
-                    Search Appearances
-                  </p>
-                  <p class="font-display font-black text-5xl text-white mt-0.5">
-                    ${searches.toLocaleString()}
-                  </p>
-                  <p class="text-xs text-zinc-300 mt-1">
-                    Mostly coworkers checking if you survived the Q3 reorg.
-                  </p>
-                </div>
+          // Coral Circle right
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 90, 95, 0.85)';
+          ctx.beginPath();
+          ctx.arc(930, 810, 315, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
 
-                <div class="grid grid-cols-2 gap-3">
-                  <div class="bg-[#00D2B8] text-black p-3.5 rounded-2xl">
-                    <p class="font-display font-black text-3xl leading-none">${inmails}</p>
-                    <p class="font-extrabold text-xs mt-1.5 leading-tight">
-                      Recruiter InMails for roles you're overqualified for
-                    </p>
-                  </div>
-                  <div class="bg-white text-black p-3.5 rounded-2xl">
-                    <p class="font-display font-black text-3xl leading-none">19</p>
-                    <p class="font-extrabold text-xs mt-1.5 leading-tight">
-                      "Stealth startups" offering 0.01% equity &amp; vibes
-                    </p>
-                  </div>
-                </div>
-              </div>
+          // Bottom-left Teal Rounded Rect
+          ctx.save();
+          drawRoundRect(ctx, 60, 1020, 480, 240, 60);
+          ctx.fillStyle = 'rgba(0, 210, 184, 0.2)';
+          ctx.fill();
+          ctx.restore();
 
-              <div class="relative z-10 flex items-center justify-between text-xs font-extrabold text-zinc-300">
-                <span>"THRILLED TO ANNOUNCE" COUNT: 3</span>
-                <span class="text-[#00D2B8]">2026</span>
-              </div>
-            </div>
-          `;
+          // Header
+          drawPillBadge(ctx, 'LINKEDIN CLOUT REPORT', 72, 72, {
+            anchor: 'left',
+            bgColor: '#00D2B8',
+            textColor: '#000000',
+            fontSize: 30,
+          });
+
+          drawFittedText(ctx, '👀', 1008, 106, 100, {
+            weight: '700',
+            size: 54,
+            align: 'right',
+            baseline: 'middle',
+          });
+
+          // Search Appearances Glass Card
+          ctx.save();
+          drawRoundRect(ctx, 72, 230, 936, 405, 48);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+          ctx.stroke();
+          ctx.restore();
+
+          drawFittedText(ctx, 'SEARCH APPEARANCES', 120, 305, 840, {
+            weight: '800',
+            size: 32,
+            color: '#00D2B8',
+          });
+
+          drawFittedText(ctx, searches.toLocaleString(), 120, 455, 840, {
+            weight: '700',
+            size: 142,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+
+          drawWrappedText(
+            ctx,
+            'Mostly coworkers checking if you survived the Q3 reorg.',
+            120,
+            495,
+            840,
+            46,
+            { weight: '600', size: 34, color: '#D4D4D8', maxLines: 2 }
+          );
+
+          // Bottom 2-Column Cards
+          // Left Card: Teal
+          ctx.save();
+          drawRoundRect(ctx, 72, 680, 448, 440, 48);
+          ctx.fillStyle = '#00D2B8';
+          ctx.fill();
+          ctx.restore();
+
+          drawFittedText(ctx, String(inmails), 114, 795, 364, {
+            weight: '700',
+            size: 96,
+            family: FONT_DISPLAY,
+            color: '#000000',
+          });
+
+          drawWrappedText(
+            ctx,
+            "Recruiter InMails for roles you're overqualified for",
+            114,
+            840,
+            364,
+            46,
+            { weight: '800', size: 34, color: '#000000', maxLines: 4 }
+          );
+
+          // Right Card: White
+          ctx.save();
+          drawRoundRect(ctx, 560, 680, 448, 440, 48);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.restore();
+
+          drawFittedText(ctx, '19', 602, 795, 364, {
+            weight: '700',
+            size: 96,
+            family: FONT_DISPLAY,
+            color: '#000000',
+          });
+
+          drawWrappedText(
+            ctx,
+            '"Stealth startups" offering 0.01% equity & vibes',
+            602,
+            840,
+            364,
+            46,
+            { weight: '800', size: 34, color: '#000000', maxLines: 4 }
+          );
+
+          // Footer
+          drawFittedText(ctx, '"THRILLED TO ANNOUNCE" COUNT: 3', 72, 1272, 790, {
+            weight: '800',
+            size: 32,
+            color: '#D4D4D8',
+          });
+
+          drawFittedText(ctx, '2026', 1008, 1272, 150, {
+            weight: '800',
+            size: 36,
+            color: '#00D2B8',
+            align: 'right',
+          });
+          break;
+        }
 
         // ------------------------------------------
-        // SLIDE 5: SLACK & DAILY RHYTHM
+        // SLIDE 5: WORKDAY RHYTHM
         // ------------------------------------------
-        case 4:
-          return `
-            <div class="wrapped-card bg-[#FF5500] text-black p-6 flex flex-col justify-between grain-overlay">
-              <!-- Bauhaus Wavy Blocks -->
-              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
-                <rect x="200" y="-20" width="180" height="230" rx="40" fill="#E0D7FF"/>
-                <circle cx="70" cy="360" r="110" fill="#141416"/>
-              </svg>
+        case 4: {
+          ctx.fillStyle = '#FF5500';
+          ctx.fillRect(0, 0, 1080, 1350);
+          drawGrainOverlay(ctx, 'rgba(0, 0, 0, 0.08)');
 
-              <div class="relative z-10">
-                <span class="px-3 py-1 rounded-full bg-black text-white font-black text-[11px] uppercase tracking-wider">
-                  YOUR WORKDAY RHYTHM
-                </span>
-                <h3 class="font-display font-black text-[34px] leading-[0.98] tracking-tight text-black mt-3">
-                  Peak Panic<br/>Productivity:
-                </h3>
-              </div>
+          // Top-right Lavender Block
+          ctx.save();
+          drawRoundRect(ctx, 600, -60, 540, 690, 120);
+          ctx.fillStyle = '#E0D7FF';
+          ctx.fill();
+          ctx.restore();
 
-              <div class="relative z-10 my-auto space-y-3">
-                <div class="bg-black text-white p-4 rounded-2xl shadow-xl">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold text-[#CCFF00] uppercase">Golden Hour</span>
-                    <span class="text-xs bg-white/15 px-2 py-0.5 rounded-full font-bold">🟢 Active</span>
-                  </div>
-                  <p class="font-display font-black text-3xl text-white mt-1">
-                    4:47 PM – 5:01 PM
-                  </p>
-                  <p class="text-xs text-zinc-300 mt-1">
-                    14 minutes of furious typing after 6 hours of "aligning."
-                  </p>
-                </div>
+          // Bottom-left Dark Circle
+          ctx.save();
+          ctx.fillStyle = '#141416';
+          ctx.beginPath();
+          ctx.arc(210, 1080, 330, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
 
-                <div class="bg-[#E0D7FF] border-2 border-black p-3.5 rounded-2xl">
-                  <div class="flex items-center justify-between text-xs font-black">
-                    <span>"Hope this email finds you well"</span>
-                    <span class="bg-black text-white px-2 py-0.5 rounded-lg">618 sent</span>
-                  </div>
-                  <p class="text-[11px] font-bold text-zinc-800 mt-1">
-                    Spoiler: It did not find them well.
-                  </p>
-                </div>
-              </div>
+          // Header
+          drawPillBadge(ctx, 'YOUR WORKDAY RHYTHM', 72, 72, {
+            anchor: 'left',
+            bgColor: '#000000',
+            textColor: '#FFFFFF',
+            fontSize: 30,
+          });
 
-              <div class="relative z-10 flex items-center justify-between text-white text-xs font-black">
-                <span>FAVORITE STATUS: 📅 IN A MEETING</span>
-                <span class="text-[#CCFF00]">2026</span>
-              </div>
-            </div>
-          `;
+          drawFittedText(ctx, 'Peak Panic', 72, 260, 936, {
+            weight: '700',
+            size: 100,
+            family: FONT_DISPLAY,
+            color: '#000000',
+          });
+
+          drawFittedText(ctx, 'Productivity:', 72, 362, 936, {
+            weight: '700',
+            size: 100,
+            family: FONT_DISPLAY,
+            color: '#000000',
+          });
+
+          // Golden Hour Black Card
+          ctx.save();
+          drawRoundRect(ctx, 72, 435, 936, 385, 48);
+          ctx.fillStyle = '#000000';
+          ctx.fill();
+          ctx.restore();
+
+          drawFittedText(ctx, 'GOLDEN HOUR', 120, 512, 500, {
+            weight: '800',
+            size: 32,
+            color: '#CCFF00',
+          });
+
+          drawPillBadge(ctx, '🟢 Active', 960, 472, {
+            anchor: 'right',
+            bgColor: 'rgba(255, 255, 255, 0.16)',
+            textColor: '#FFFFFF',
+            fontSize: 28,
+            padX: 28,
+            height: 56,
+          });
+
+          drawFittedText(ctx, '4:47 PM – 5:01 PM', 120, 622, 840, {
+            weight: '700',
+            size: 84,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+
+          drawWrappedText(
+            ctx,
+            '14 minutes of furious typing after 6 hours of "aligning."',
+            120,
+            665,
+            840,
+            46,
+            { weight: '600', size: 34, color: '#D4D4D8', maxLines: 2 }
+          );
+
+          // Lavender Email Card
+          ctx.save();
+          drawRoundRect(ctx, 72, 860, 936, 260, 48);
+          ctx.fillStyle = '#E0D7FF';
+          ctx.fill();
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = '#000000';
+          ctx.stroke();
+          ctx.restore();
+
+          drawFittedText(ctx, '"Hope this email finds you well"', 116, 945, 620, {
+            weight: '800',
+            size: 35,
+            color: '#000000',
+          });
+
+          drawPillBadge(ctx, '618 sent', 964, 902, {
+            anchor: 'right',
+            bgColor: '#000000',
+            textColor: '#FFFFFF',
+            fontSize: 28,
+            padX: 26,
+            height: 56,
+          });
+
+          drawWrappedText(
+            ctx,
+            'Spoiler: It did not find them well.',
+            116,
+            1005,
+            840,
+            44,
+            { weight: '700', size: 33, color: '#27272A', maxLines: 2 }
+          );
+
+          // Footer
+          drawFittedText(ctx, 'FAVORITE STATUS: 📅 IN A MEETING', 72, 1272, 790, {
+            weight: '800',
+            size: 32,
+            color: '#FFFFFF',
+          });
+
+          drawFittedText(ctx, '2026', 1008, 1272, 150, {
+            weight: '800',
+            size: 36,
+            color: '#CCFF00',
+            align: 'right',
+          });
+          break;
+        }
 
         // ------------------------------------------
         // SLIDE 6: FINAL SUMMARY RECEIPT CARD
         // ------------------------------------------
         case 5:
-        default:
-          return `
-            <div class="wrapped-card bg-[#0A0A0C] text-white p-6 flex flex-col justify-between grain-overlay border-2 border-[#CCFF00]">
-              <!-- Accent Header Wave -->
-              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
-                <path d="M0 0 L360 0 L360 118 Q 180 148 0 118 Z" fill="#CCFF00"/>
-                <circle cx="330" cy="420" r="65" fill="#FF2E93" fill-opacity="0.35"/>
-              </svg>
+        default: {
+          ctx.fillStyle = '#0A0A0C';
+          ctx.fillRect(0, 0, 1080, 1350);
+          drawGrainOverlay(ctx);
 
-              <!-- Header on Acid Lime -->
-              <div class="relative z-10 text-black">
-                <div class="flex items-center justify-between">
-                  <span class="font-black text-[11px] uppercase tracking-widest">2026 LINKEDIN WRAPPED</span>
-                  <span class="font-black text-xs bg-black text-[#CCFF00] px-2 py-0.5 rounded">in</span>
-                </div>
-                <h3 class="font-display font-black text-2xl leading-tight mt-1 truncate">
-                  ${safeName}
-                </h3>
-                <p class="text-[11px] font-extrabold opacity-80 truncate">${safeRole}</p>
-              </div>
+          // Top Acid Lime Header Wave
+          ctx.save();
+          ctx.fillStyle = '#CCFF00';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(1080, 0);
+          ctx.lineTo(1080, 354);
+          ctx.quadraticCurveTo(540, 444, 0, 354);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
 
-              <!-- Persona Badge -->
-              <div class="relative z-10 mt-3 bg-gradient-to-r from-[#FF2E93] to-[#7C3AED] p-3.5 rounded-2xl shadow-lg">
-                <span class="text-[10px] font-black uppercase tracking-wider text-white/85 block">
-                  2026 Corporate Archetype
-                </span>
-                <p class="font-display font-black text-lg leading-tight text-white mt-0.5">
-                  ${safePersona}
-                </p>
-              </div>
+          // Bottom-right Pink Glow Circle
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 46, 147, 0.35)';
+          ctx.beginPath();
+          ctx.arc(990, 1260, 195, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
 
-              <!-- 2x2 Summary Stats Grid -->
-              <div class="relative z-10 grid grid-cols-2 gap-2.5 my-2">
-                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
-                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Meetings Survived</span>
-                  <span class="font-display font-black text-2xl text-[#CCFF00]">${m}</span>
-                </div>
-                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
-                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Could Be Emails</span>
-                  <span class="font-display font-black text-2xl text-[#FF2E93]">${pct}%</span>
-                </div>
-                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
-                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Search Appearances</span>
-                  <span class="font-display font-black text-2xl text-[#00D2B8]">${searches.toLocaleString()}</span>
-                </div>
-                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
-                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Top Buzzword</span>
-                  <span class="font-extrabold text-sm text-white block mt-1">"Circle Back"</span>
-                </div>
-              </div>
+          // Top Header on Acid Lime
+          drawFittedText(ctx, '2026 LINKEDIN WRAPPED', 72, 108, 760, {
+            weight: '800',
+            size: 32,
+            color: '#000000',
+          });
 
-              <!-- Footer -->
-              <div class="relative z-10 flex items-center justify-between pt-1 border-t border-white/15 text-[11px] font-extrabold text-zinc-400">
-                <span>#HumbledAndThrilled</span>
-                <span class="text-[#CCFF00]">WRAPPED.2026</span>
-              </div>
-            </div>
-          `;
+          drawInBadge(ctx, 932, 68, 76, '#000000', '#CCFF00', 18);
+
+          // User Name (auto-fitted so long names never overflow or clip)
+          drawFittedText(ctx, safeName, 72, 206, 936, {
+            weight: '700',
+            size: 74,
+            family: FONT_DISPLAY,
+            color: '#000000',
+          });
+
+          // User Role (auto-fitted so long roles never overflow or clip)
+          drawFittedText(ctx, safeRole, 72, 272, 936, {
+            weight: '800',
+            size: 34,
+            color: 'rgba(0, 0, 0, 0.82)',
+          });
+
+          // Gradient Archetype Banner
+          ctx.save();
+          drawRoundRect(ctx, 72, 425, 936, 225, 48);
+          const grad = ctx.createLinearGradient(72, 425, 1008, 650);
+          grad.addColorStop(0, '#FF2E93');
+          grad.addColorStop(1, '#7C3AED');
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.restore();
+
+          drawFittedText(ctx, '2026 CORPORATE ARCHETYPE', 120, 502, 840, {
+            weight: '800',
+            size: 28,
+            color: 'rgba(255, 255, 255, 0.88)',
+          });
+
+          drawFittedText(ctx, safePersona, 120, 582, 840, {
+            weight: '700',
+            size: 54,
+            family: FONT_DISPLAY,
+            color: '#FFFFFF',
+          });
+
+          // 2x2 Summary Stats Grid
+          const cells = [
+            {
+              x: 72,
+              y: 690,
+              label: 'MEETINGS SURVIVED',
+              value: String(m),
+              color: '#CCFF00',
+              size: 74,
+              family: FONT_DISPLAY,
+            },
+            {
+              x: 560,
+              y: 690,
+              label: 'COULD BE EMAILS',
+              value: `${pct}%`,
+              color: '#FF2E93',
+              size: 74,
+              family: FONT_DISPLAY,
+            },
+            {
+              x: 72,
+              y: 940,
+              label: 'SEARCH APPEARANCES',
+              value: searches.toLocaleString(),
+              color: '#00D2B8',
+              size: 74,
+              family: FONT_DISPLAY,
+            },
+            {
+              x: 560,
+              y: 940,
+              label: 'TOP BUZZWORD',
+              value: '"Circle Back"',
+              color: '#FFFFFF',
+              size: 46,
+              family: FONT_SANS,
+            },
+          ];
+
+          cells.forEach((cell) => {
+            ctx.save();
+            drawRoundRect(ctx, cell.x, cell.y, 448, 215, 36);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.stroke();
+            ctx.restore();
+
+            drawFittedText(ctx, cell.label, cell.x + 36, cell.y + 68, 376, {
+              weight: '700',
+              size: 27,
+              color: '#A1A1AA',
+            });
+
+            drawFittedText(ctx, cell.value, cell.x + 36, cell.y + 162, 376, {
+              weight: cell.family === FONT_DISPLAY ? '700' : '800',
+              size: cell.size,
+              family: cell.family,
+              color: cell.color,
+            });
+          });
+
+          // Footer Divider & Hashtag
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(72, 1205);
+          ctx.lineTo(1008, 1205);
+          ctx.stroke();
+          ctx.restore();
+
+          drawFittedText(ctx, '#HumbledAndThrilled', 72, 1272, 600, {
+            weight: '800',
+            size: 32,
+            color: '#A1A1AA',
+          });
+
+          drawFittedText(ctx, 'WRAPPED.2026', 1008, 1272, 340, {
+            weight: '800',
+            size: 34,
+            color: '#CCFF00',
+            align: 'right',
+          });
+          break;
+        }
       }
     }
 
     // ==========================================
-    // 3. ACCOMPANYING LINKEDIN POST GENERATOR
+    // 4. ACCOMPANYING LINKEDIN POST GENERATOR
     // ==========================================
     function generateLinkedInPostText() {
       const m = Number(state.meetings) || 412;
@@ -739,7 +1370,6 @@ Swipe through the carousel for the full fiscal year recap. Which slide hits clos
 #WorkWrapped #CorporateLife #LinkedInWrapped #OfficeHumor #2026Recap`;
       }
 
-      // Friday 4:59 PM tone
       return `My 2026 LinkedIn Wrapped just dropped and honestly I feel personally attacked. 💀🔥
 
 Highlights from another year of professional nodding:
@@ -754,7 +1384,7 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
     }
 
     // ==========================================
-    // 4. RENDERING & INTERACTION LOGIC
+    // 5. RENDERING & INTERACTION LOGIC
     // ==========================================
     function renderAll() {
       // 1. Render Progress Bars
@@ -772,9 +1402,11 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
         })
         .join('');
 
-      // 2. Render Active Story Slide
-      const activeStage = document.getElementById('active-slide-stage');
-      activeStage.innerHTML = getSlideHTML(state.currentSlide);
+      // 2. Render Active Story Canvas
+      const activeCanvas = document.getElementById('active-story-canvas');
+      if (activeCanvas) {
+        renderSlideToCanvas(activeCanvas, state.currentSlide);
+      }
 
       // 3. Render Quick Slide Pills
       const pillsContainer = document.getElementById('slide-pills');
@@ -795,20 +1427,29 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
 
       // 4. Render All 6 Cards in Grid View
       const gridContainer = document.getElementById('all-slides-grid');
-      gridContainer.innerHTML = slideTitles
-        .map((title, idx) => {
-          return `
-            <div class="flex flex-col items-center gap-2.5">
-              <div onclick="downloadSingleSlideByIndex(${idx})" title="Click to download ${title} as PNG" class="cursor-pointer transition transform hover:scale-[1.02]">
-                ${getSlideHTML(idx)}
+      if (gridContainer.children.length === 0) {
+        gridContainer.innerHTML = slideTitles
+          .map((title, idx) => {
+            return `
+              <div class="flex flex-col items-center gap-2.5">
+                <div onclick="downloadSingleSlideByIndex(${idx})" title="Click to download ${title} as PNG" class="cursor-pointer transition transform hover:scale-[1.02]">
+                  <canvas id="grid-canvas-${idx}" width="1080" height="1350" class="wrapped-canvas"></canvas>
+                </div>
+                <button onclick="downloadSingleSlideByIndex(${idx})" class="text-xs font-bold text-zinc-300 hover:text-[#CCFF00] flex items-center gap-1.5 cursor-pointer">
+                  <span>⬇️ Download ${title}.png</span>
+                </button>
               </div>
-              <button onclick="downloadSingleSlideByIndex(${idx})" class="text-xs font-bold text-zinc-300 hover:text-[#CCFF00] flex items-center gap-1.5 cursor-pointer">
-                <span>⬇️ Download ${title}.png</span>
-              </button>
-            </div>
-          `;
-        })
-        .join('');
+            `;
+          })
+          .join('');
+      }
+
+      for (let i = 0; i < slideTitles.length; i++) {
+        const gridCanvas = document.getElementById(`grid-canvas-${i}`);
+        if (gridCanvas) {
+          renderSlideToCanvas(gridCanvas, i);
+        }
+      }
 
       // 5. Update LinkedIn Post Textarea
       const postBox = document.getElementById('linkedin-post-text');
@@ -900,7 +1541,7 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
     document.getElementById('linkedin-post-text').addEventListener('input', updateCharCount);
 
     // ==========================================
-    // 5. CLIPBOARD & PNG EXPORT ENGINE
+    // 6. CLIPBOARD & DIRECT 1080x1350 PNG EXPORT
     // ==========================================
     function copyLinkedInPost() {
       const textarea = document.getElementById('linkedin-post-text');
@@ -914,24 +1555,15 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
       }
     }
 
-    async function renderSlideToBlob(index) {
-      const staging = document.getElementById('export-staging-area');
-      staging.innerHTML = getSlideHTML(index);
-      const cardEl = staging.firstElementChild;
-      // Enforce exact 360x450 base size before 3x scale (= 1080x1350 LinkedIn portrait HD)
-      cardEl.style.width = '360px';
-      cardEl.style.height = '450px';
-      cardEl.style.borderRadius = '0px'; // Clean sharp corners for LinkedIn gallery slides
-
-      const canvas = await html2canvas(cardEl, {
-        scale: 3,
-        useCORS: true,
-        backgroundColor: '#0D0D11',
-        logging: false,
-      });
-
-      staging.innerHTML = '';
-      return canvas.toDataURL('image/png');
+    async function renderSlideToDataURL(index) {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+      const offscreen = document.createElement('canvas');
+      offscreen.width = 1080;
+      offscreen.height = 1350;
+      renderSlideToCanvas(offscreen, index);
+      return offscreen.toDataURL('image/png');
     }
 
     function triggerDownload(dataUrl, filename) {
@@ -945,8 +1577,7 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
 
     async function downloadSingleSlideByIndex(index) {
       try {
-        showToast(`🖼️ Rendering Slide ${index + 1}...`);
-        const dataUrl = await renderSlideToBlob(index);
+        const dataUrl = await renderSlideToDataURL(index);
         triggerDownload(dataUrl, `linkedin-wrapped-2026-slide-${index + 1}.png`);
         showToast(`✅ Downloaded Slide ${index + 1} (1080×1350)!`);
       } catch (err) {
@@ -967,10 +1598,9 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
       try {
         for (let i = 0; i < slideTitles.length; i++) {
           label.textContent = `Exporting ${i + 1}/6...`;
-          const dataUrl = await renderSlideToBlob(i);
+          const dataUrl = await renderSlideToDataURL(i);
           triggerDownload(dataUrl, `linkedin-wrapped-2026-slide-${i + 1}.png`);
-          // Brief pause so browser allows multiple sequential file downloads cleanly
-          await new Promise((r) => setTimeout(r, 350));
+          await new Promise((r) => setTimeout(r, 280));
         }
         showToast('🎉 All 6 LinkedIn Wrapped PNGs downloaded!');
       } catch (err) {
@@ -983,16 +1613,8 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
     }
 
     // ==========================================
-    // 6. HELPERS & KEYBOARD / SWIPE NAVIGATION
+    // 7. HELPERS & KEYBOARD / SWIPE NAVIGATION
     // ==========================================
-    function escapeHTML(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
     let toastTimer = null;
     function showToast(message) {
       const toast = document.getElementById('toast');
@@ -1028,8 +1650,13 @@ Swipe the gallery before I put my Slack on snooze until Monday. ✌️
       }
     }, { passive: true });
 
-    // Initialize App on Load
-    window.addEventListener('DOMContentLoaded', renderAll);
+    // Initialize App on Load & Re-render once Google Fonts finish loading
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => renderAll());
+      }
+    });
   </script>
 </body>
 </html>
