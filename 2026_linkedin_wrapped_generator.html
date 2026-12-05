@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026 LinkedIn Wrapped — Corporate Survival Edition</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas for exporting Wrapped slides as crisp PNG images -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk for bold Spotify Wrapped typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,500;0,700;0,800;1,800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            display: ['"Space Grotesk"', '"Plus Jakarta Sans"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar & subtle visual polish */
+    body {
+      background-color: #0b0b0f;
+      color: #f4f4f6;
+    }
+
+    /* Spotify Wrapped style story progress bar animation */
+    .story-bar-fill {
+      transition: width 0.25s ease;
+    }
+
+    /* Fixed 4:5 LinkedIn Portrait Carousel Card Dimensions (scales cleanly to 1080x1350 on PNG export) */
+    .wrapped-card {
+      width: 360px;
+      height: 450px;
+      position: relative;
+      overflow: hidden;
+      border-radius: 24px;
+      user-select: none;
+      flex-shrink: 0;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+    }
+
+    @media (max-width: 400px) {
+      .wrapped-card {
+        width: 320px;
+        height: 400px;
+      }
+    }
+
+    /* Subtle noise grain overlay for authentic Spotify Wrapped print texture */
+    .grain-overlay {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0);
+      background-size: 14px 14px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#CCFF00] selection:text-black">
+
+  <!-- Non-blocking Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-[#CCFF00] text-black font-extrabold px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm border-2 border-black">
+      <span id="toast-icon">✨</span>
+      <span id="toast-msg">Copied to clipboard!</span>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-white/10 bg-[#0b0b0f]/90 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[#CCFF00] text-black flex items-center justify-center font-black text-xl tracking-tighter rotate-[-4deg] shadow-lg">
+          in
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-lg sm:text-xl tracking-tight text-white">LinkedIn Wrapped</h1>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FF2E93] text-white">2026 Edition</span>
+          </div>
+          <p class="text-xs text-zinc-400">Your year in meetings, buzzwords &amp; "quick syncs"</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button onclick="randomizeStats()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 transition text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 cursor-pointer">
+          <span>🎲</span>
+          <span>Randomize Trauma</span>
+        </button>
+        <button id="download-all-btn" onclick="downloadAllSlides()" class="px-4 py-2 rounded-xl bg-[#CCFF00] hover:bg-[#d8ff33] active:scale-95 transition text-xs sm:text-sm font-extrabold text-black flex items-center gap-1.5 shadow-lg shadow-[#CCFF00]/20 cursor-pointer">
+          <span>📥</span>
+          <span id="download-all-label">Download All 6 PNGs</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+      <!-- LEFT / CENTER COLUMN: Interactive Story Carousel & Gallery Preview (7 cols on desktop) -->
+      <div class="lg:col-span-7 flex flex-col items-center">
+
+        <!-- View Mode Switcher & Slide Controls -->
+        <div class="w-full max-w-xl flex flex-wrap items-center justify-between gap-3 mb-5 bg-white/5 p-2 rounded-2xl border border-white/10">
+          <div class="flex items-center gap-1 bg-black/40 p-1 rounded-xl">
+            <button id="btn-mode-story" onclick="setViewMode('story')" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-[#CCFF00] text-black transition cursor-pointer">
+              Story Player
+            </button>
+            <button id="btn-mode-grid" onclick="setViewMode('grid')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-zinc-300 hover:text-white transition cursor-pointer">
+              All 6 Gallery View
+            </button>
+          </div>
+
+          <button onclick="downloadCurrentSlide()" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer">
+            <span>🖼️</span>
+            <span>Save This Slide (.PNG)</span>
+          </button>
+        </div>
+
+        <!-- STORY PLAYER VIEW -->
+        <div id="story-view-container" class="w-full flex flex-col items-center">
+          <!-- Spotify-style segmented progress bar -->
+          <div class="w-[320px] sm:w-[360px] grid grid-cols-6 gap-1.5 mb-3 px-1" id="story-progress-bars">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Interactive Card Stage with Prev/Next Controls -->
+          <div class="relative flex items-center justify-center gap-3 sm:gap-5">
+            <button onclick="prevSlide()" aria-label="Previous slide" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-90 transition flex items-center justify-center text-white font-bold border border-white/10 cursor-pointer">
+              ←
+            </button>
+
+            <!-- Active Slide Mount Point -->
+            <div id="active-slide-stage" class="relative">
+              <!-- Active card rendered here -->
+            </div>
+
+            <button onclick="nextSlide()" aria-label="Next slide" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-90 transition flex items-center justify-center text-white font-bold border border-white/10 cursor-pointer">
+              →
+            </button>
+          </div>
+
+          <!-- Quick Slide Pill Selectors -->
+          <div class="flex flex-wrap justify-center gap-2 mt-5" id="slide-pills">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- ALL 6 GALLERY GRID VIEW (Hidden by default, also used as clean offscreen/onscreen render source for PNG exports) -->
+        <div id="grid-view-container" class="hidden w-full">
+          <p class="text-xs text-zinc-400 text-center mb-4">
+            Click any card to download it individually, or use <strong class="text-white">"Download All 6 PNGs"</strong> above for your LinkedIn carousel.
+          </p>
+          <div id="all-slides-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-6 justify-items-center">
+            <!-- All 6 cards rendered here -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN: Stat Customizer & Accompanying LinkedIn Post (5 cols on desktop) -->
+      <div class="lg:col-span-5 space-y-6">
+
+        <!-- 1. Accompanying LinkedIn Post Box -->
+        <section class="bg-[#14141a] border border-white/10 rounded-3xl p-5 sm:p-6 shadow-xl">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">✍️</span>
+              <h2 class="font-extrabold text-base sm:text-lg text-white">Accompanying LinkedIn Post</h2>
+            </div>
+            <button onclick="copyLinkedInPost()" class="px-3.5 py-1.5 rounded-xl bg-[#CCFF00] hover:bg-[#d8ff33] active:scale-95 transition text-xs font-extrabold text-black flex items-center gap-1.5 cursor-pointer">
+              <span>📋</span>
+              <span>Copy Caption</span>
+            </button>
+          </div>
+
+          <!-- Tone Selector Tabs -->
+          <div class="grid grid-cols-3 gap-1.5 bg-black/50 p-1 rounded-xl mb-3">
+            <button onclick="setPostTone('humbled')" id="tone-humbled" class="py-1.5 px-2 rounded-lg text-[11px] font-extrabold bg-white/15 text-white transition cursor-pointer">
+              🙏 Humbled Broetry
+            </button>
+            <button onclick="setPostTone('burnout')" id="tone-burnout" class="py-1.5 px-2 rounded-lg text-[11px] font-bold text-zinc-400 hover:text-white transition cursor-pointer">
+              ☕ Crisp Satire
+            </button>
+            <button onclick="setPostTone('friday')" id="tone-friday" class="py-1.5 px-2 rounded-lg text-[11px] font-bold text-zinc-400 hover:text-white transition cursor-pointer">
+              🔥 Friday 4:59 PM
+            </button>
+          </div>
+
+          <!-- Editable Post Textarea -->
+          <textarea id="linkedin-post-text" rows="11" class="w-full bg-black/60 border border-white/10 rounded-2xl p-4 text-xs sm:text-sm text-zinc-200 leading-relaxed focus:outline-none focus:border-[#CCFF00] resize-y font-sans"></textarea>
+          <p class="text-[11px] text-zinc-500 mt-2 flex items-center justify-between">
+            <span>Tip: Attach the 6 downloaded PNGs as a multi-image gallery!</span>
+            <span id="char-count">0 chars</span>
+          </p>
+        </section>
+
+        <!-- 2. Customize Your Corporate Stats -->
+        <section class="bg-[#14141a] border border-white/10 rounded-3xl p-5 sm:p-6 shadow-xl">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">🎛️</span>
+              <h2 class="font-extrabold text-base sm:text-lg text-white">Customize Your Stats</h2>
+            </div>
+            <span class="text-[11px] text-zinc-400">Live updates slides</span>
+          </div>
+
+          <div class="space-y-3.5 text-xs sm:text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-zinc-400 text-xs font-bold mb-1">Your Name</label>
+                <input type="text" id="input-name" value="Erwin Lomibao" oninput="updateState('name', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-[#CCFF00]" />
+              </div>
+              <div>
+                <label class="block text-zinc-400 text-xs font-bold mb-1">Job Title</label>
+                <input type="text" id="input-role" value="Senior Synergy Whisperer" oninput="updateState('role', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-[#CCFF00]" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-zinc-400 text-[11px] font-bold mb-1">Meetings</label>
+                <input type="number" id="input-meetings" value="412" oninput="updateState('meetings', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-[#CCFF00]" />
+              </div>
+              <div>
+                <label class="block text-zinc-400 text-[11px] font-bold mb-1">Email-able %</label>
+                <input type="number" id="input-emailable" value="94" max="100" oninput="updateState('emailable', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-[#CCFF00]" />
+              </div>
+              <div>
+                <label class="block text-zinc-400 text-[11px] font-bold mb-1">InMails</label>
+                <input type="number" id="input-inmails" value="47" oninput="updateState('inmails', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-[#CCFF00]" />
+              </div>
+              <div>
+                <label class="block text-zinc-400 text-[11px] font-bold mb-1">Searches</label>
+                <input type="number" id="input-searches" value="1408" oninput="updateState('searches', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-[#CCFF00]" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-zinc-400 text-xs font-bold mb-1">2026 Corporate Persona</label>
+              <select id="input-persona" onchange="updateState('persona', this.value)" class="w-full bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-white font-bold focus:outline-none focus:border-[#CCFF00]">
+                <option value="The Camera-Off Ninja">🥷 The Camera-Off Ninja</option>
+                <option value="The Passive-Aggressive Visionary">✉️ The Passive-Aggressive Visionary</option>
+                <option value="The 'Quick Sync' Survivor">📅 The "Quick Sync" Survivor</option>
+                <option value="The Slack Huddle Escapist">🏃‍♂️ The Slack Huddle Escapist</option>
+                <option value="The Reply-All Menace">💥 The Reply-All Menace</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Hidden Offscreen Render Container for High-Res PNG Exports -->
+  <div id="export-staging-area" class="fixed -left-[9999px] top-0 pointer-events-none" aria-hidden="true"></div>
+
+  <script>
+    // ==========================================
+    // 1. APPLICATION STATE & PRESET DATA
+    // ==========================================
+    const state = {
+      currentSlide: 0,
+      viewMode: 'story', // 'story' or 'grid'
+      postTone: 'humbled',
+      name: 'Erwin Lomibao',
+      role: 'Senior Synergy Whisperer',
+      meetings: 412,
+      emailable: 94,
+      inmails: 47,
+      searches: 1408,
+      mutedCount: 194,
+      persona: 'The Camera-Off Ninja',
+    };
+
+    const slideTitles = [
+      '1. Cover',
+      '2. Meetings',
+      '3. Buzzwords',
+      '4. Recruiter Spam',
+      '5. Daily Rhythm',
+      '6. Final Receipt',
+    ];
+
+    const randomPresets = [
+      {
+        name: 'Erwin Lomibao',
+        role: 'Chief Circle-Back Officer',
+        meetings: 528,
+        emailable: 97,
+        inmails: 63,
+        searches: 2190,
+        mutedCount: 241,
+        persona: 'The Passive-Aggressive Visionary',
+      },
+      {
+        name: 'Erwin Lomibao',
+        role: 'VP of Low-Hanging Fruit',
+        meetings: 365,
+        emailable: 91,
+        inmails: 84,
+        searches: 1842,
+        mutedCount: 158,
+        persona: 'The Camera-Off Ninja',
+      },
+      {
+        name: 'Erwin Lomibao',
+        role: 'Director of Unread Slacks',
+        meetings: 489,
+        emailable: 96,
+        inmails: 31,
+        searches: 940,
+        mutedCount: 212,
+        persona: 'The Slack Huddle Escapist',
+      },
+      {
+        name: 'Erwin Lomibao',
+        role: 'Principal Alignment Evangelist',
+        meetings: 614,
+        emailable: 99,
+        inmails: 112,
+        searches: 3410,
+        mutedCount: 309,
+        persona: "The 'Quick Sync' Survivor",
+      },
+    ];
+
+    // ==========================================
+    // 2. SLIDE HTML GENERATORS (6 WRAPPED CARDS)
+    // ==========================================
+    function getSlideHTML(index) {
+      const m = Number(state.meetings) || 412;
+      const pct = Math.min(100, Math.max(1, Number(state.emailable) || 94));
+      const emailableCount = Math.round((m * pct) / 100);
+      const inmails = Number(state.inmails) || 47;
+      const searches = Number(state.searches) || 1408;
+      const muted = Math.round(m * 0.47);
+      const safeName = escapeHTML(state.name || 'Corporate Warrior');
+      const safeRole = escapeHTML(state.role || 'Thought Leader');
+      const safePersona = escapeHTML(state.persona);
+
+      switch (index) {
+        // ------------------------------------------
+        // SLIDE 1: COVER CARD
+        // ------------------------------------------
+        case 0:
+          return `
+            <div class="wrapped-card bg-[#0D0D11] text-white p-6 flex flex-col justify-between grain-overlay border border-white/15">
+              <!-- Neo-brutalist SVG geometric artwork -->
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
+                <circle cx="310" cy="70" r="115" fill="#7C3AED" fill-opacity="0.85"/>
+                <path d="M-30 330 C 70 250, 170 410, 390 290 L 390 470 L -30 470 Z" fill="#CCFF00"/>
+                <circle cx="65" cy="145" r="28" stroke="#FF2E93" stroke-width="8"/>
+                <rect x="255" y="210" width="64" height="64" rx="16" transform="rotate(18 255 210)" fill="#FF2E93"/>
+              </svg>
+
+              <!-- Top Tag -->
+              <div class="relative z-10 flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-white text-black font-black text-[11px] uppercase tracking-wider">
+                  2026 WRAPPED
+                </span>
+                <span class="px-2.5 py-1 rounded-full bg-black/70 border border-white/20 text-[#CCFF00] font-extrabold text-[11px]">
+                  WORK EDITION
+                </span>
+              </div>
+
+              <!-- Center Bold Headline -->
+              <div class="relative z-10 my-auto">
+                <p class="text-[#CCFF00] font-extrabold text-xs uppercase tracking-widest mb-2">
+                  ${safeName} • ${safeRole}
+                </p>
+                <h2 class="font-display font-black text-[42px] leading-[0.95] tracking-tight text-white drop-shadow">
+                  YOUR YEAR IN<br/>
+                  <span class="text-[#CCFF00] bg-black px-2 py-0.5 inline-block mt-1 -rotate-1">CORPORATE</span><br/>
+                  SURVIVAL.
+                </h2>
+                <p class="mt-4 text-xs font-bold text-zinc-200 bg-black/65 backdrop-blur-sm p-3 rounded-2xl border border-white/10">
+                  You spent 2,080 hours pretending your Wi-Fi was acting up right before 5 PM.
+                </p>
+              </div>
+
+              <!-- Bottom Strip (On Lime Wave) -->
+              <div class="relative z-10 flex items-center justify-between text-black pt-2">
+                <div class="font-black text-xs tracking-tight uppercase">
+                  TOP 0.5% OF NODDING ON ZOOM
+                </div>
+                <div class="w-7 h-7 rounded-lg bg-black text-[#CCFF00] font-black text-sm flex items-center justify-center">
+                  in
+                </div>
+              </div>
+            </div>
+          `;
+
+        // ------------------------------------------
+        // SLIDE 2: MEETINGS & ZOOM FATIGUE
+        // ------------------------------------------
+        case 1:
+          return `
+            <div class="wrapped-card bg-[#1D35F5] text-white p-6 flex flex-col justify-between grain-overlay">
+              <!-- Kinetic Concentric Rings SVG -->
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
+                <circle cx="180" cy="195" r="165" stroke="#FF6B2B" stroke-width="26" stroke-opacity="0.35"/>
+                <circle cx="180" cy="195" r="115" stroke="#CCFF00" stroke-width="18" stroke-opacity="0.35"/>
+                <path d="M0 375 Q 90 345 180 375 T 360 375 L 360 450 L 0 450 Z" fill="#0D0D11"/>
+              </svg>
+
+              <div class="relative z-10 flex items-center justify-between">
+                <span class="text-xs font-black uppercase tracking-widest text-[#CCFF00]">
+                  MEETING SPIRAL
+                </span>
+                <span class="text-xs font-extrabold bg-black/30 px-2.5 py-1 rounded-full">
+                  📅 CALENDAR DAMAGE
+                </span>
+              </div>
+
+              <div class="relative z-10 my-auto text-center">
+                <p class="text-xs font-extrabold uppercase tracking-wider text-blue-100 mb-1">
+                  You survived
+                </p>
+                <div class="font-display font-black text-[76px] leading-none tracking-tighter text-[#CCFF00] drop-shadow-md">
+                  ${m}
+                </div>
+                <p class="font-extrabold text-xl tracking-tight mt-1">
+                  Zoom &amp; Teams Calls
+                </p>
+
+                <div class="mt-4 bg-[#FF6B2B] text-black p-3.5 rounded-2xl shadow-lg transform -rotate-1">
+                  <p class="font-black text-2xl leading-none">${emailableCount} (${pct}%)</p>
+                  <p class="text-xs font-extrabold mt-1">
+                    could have been a 2-sentence email.
+                  </p>
+                </div>
+              </div>
+
+              <div class="relative z-10 flex items-center justify-between text-xs pt-2">
+                <div>
+                  <span class="text-zinc-400 block text-[10px] uppercase font-bold">Top Catchphrase</span>
+                  <span class="font-extrabold text-white">"Sorry, I was on mute" (${muted}x)</span>
+                </div>
+                <span class="font-black text-[#CCFF00]">2026</span>
+              </div>
+            </div>
+          `;
+
+        // ------------------------------------------
+        // SLIDE 3: TOP CORPORATE BUZZWORDS
+        // ------------------------------------------
+        case 2:
+          return `
+            <div class="wrapped-card bg-[#FF2A85] text-[#111111] p-6 flex flex-col justify-between grain-overlay">
+              <!-- Bold diagonal stripes SVG -->
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
+                <rect x="-40" y="30" width="440" height="48" transform="rotate(-8 180 54)" fill="#FFE600" fill-opacity="0.4"/>
+                <circle cx="325" cy="390" r="85" fill="#111111"/>
+              </svg>
+
+              <div class="relative z-10">
+                <span class="inline-block px-3 py-1 rounded-full bg-[#111111] text-[#FFE600] font-black text-[11px] uppercase tracking-wider">
+                  YOUR TOP BUZZWORDS
+                </span>
+                <h3 class="font-display font-black text-3xl leading-none tracking-tight text-white mt-2.5 drop-shadow">
+                  You spoke fluent<br/>Corporate Jargon.
+                </h3>
+              </div>
+
+              <!-- Ranked List (Spotify Top Songs Style) -->
+              <div class="relative z-10 space-y-2 my-auto">
+                <div class="flex items-center gap-3 bg-[#111111] text-white px-3.5 py-2.5 rounded-2xl shadow-md">
+                  <span class="font-display font-black text-xl text-[#FFE600] w-5">1</span>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-extrabold text-sm truncate">"Let's Circle Back"</p>
+                    <p class="text-[10px] text-zinc-400">Translation: Never happening</p>
+                  </div>
+                  <span class="text-xs font-black text-[#FFE600]">142x</span>
+                </div>
+
+                <div class="flex items-center gap-3 bg-white text-[#111111] px-3.5 py-2.5 rounded-2xl shadow-md">
+                  <span class="font-display font-black text-xl text-[#FF2A85] w-5">2</span>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-extrabold text-sm truncate">"Per My Last Email"</p>
+                    <p class="text-[10px] text-zinc-600">Peak passive-aggression</p>
+                  </div>
+                  <span class="text-xs font-black text-[#FF2A85]">89x</span>
+                </div>
+
+                <div class="flex items-center gap-3 bg-white text-[#111111] px-3.5 py-2.5 rounded-2xl shadow-md">
+                  <span class="font-display font-black text-xl text-[#FF2A85] w-5">3</span>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-extrabold text-sm truncate">"Low-Hanging Fruit"</p>
+                    <p class="text-[10px] text-zinc-600">Nobody picked it</p>
+                  </div>
+                  <span class="text-xs font-black text-[#FF2A85]">74x</span>
+                </div>
+
+                <div class="flex items-center gap-3 bg-white text-[#111111] px-3.5 py-2.5 rounded-2xl shadow-md">
+                  <span class="font-display font-black text-xl text-[#FF2A85] w-5">4</span>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-extrabold text-sm truncate">"Take This Offline"</p>
+                    <p class="text-[10px] text-zinc-600">Abort mission immediately</p>
+                  </div>
+                  <span class="text-xs font-black text-[#FF2A85]">53x</span>
+                </div>
+              </div>
+
+              <div class="relative z-10 flex items-center justify-between text-white font-black text-xs pt-1">
+                <span>BUZZWORD AURA: UNMATCHED</span>
+                <span class="text-[#FFE600]">2026</span>
+              </div>
+            </div>
+          `;
+
+        // ------------------------------------------
+        // SLIDE 4: LINKEDIN SEARCHES & RECRUITER INMAILS
+        // ------------------------------------------
+        case 3:
+          return `
+            <div class="wrapped-card bg-[#0E1329] text-white p-6 flex flex-col justify-between grain-overlay">
+              <!-- Cyber Teal & Coral Geometric Shapes -->
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
+                <path d="M0 0 L220 0 L130 160 L0 160 Z" fill="#00D2B8" fill-opacity="0.22"/>
+                <circle cx="310" cy="270" r="105" fill="#FF5A5F" fill-opacity="0.85"/>
+                <rect x="20" y="340" width="160" height="80" rx="20" fill="#00D2B8" fill-opacity="0.2"/>
+              </svg>
+
+              <div class="relative z-10 flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-[#00D2B8] text-black font-black text-[11px] uppercase">
+                  LINKEDIN CLOUT REPORT
+                </span>
+                <span class="text-lg">👀</span>
+              </div>
+
+              <div class="relative z-10 space-y-4 my-auto">
+                <div class="bg-white/10 backdrop-blur-md border border-white/15 p-4 rounded-2xl">
+                  <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#00D2B8]">
+                    Search Appearances
+                  </p>
+                  <p class="font-display font-black text-5xl text-white mt-0.5">
+                    ${searches.toLocaleString()}
+                  </p>
+                  <p class="text-xs text-zinc-300 mt-1">
+                    Mostly coworkers checking if you survived the Q3 reorg.
+                  </p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="bg-[#00D2B8] text-black p-3.5 rounded-2xl">
+                    <p class="font-display font-black text-3xl leading-none">${inmails}</p>
+                    <p class="font-extrabold text-xs mt-1.5 leading-tight">
+                      Recruiter InMails for roles you're overqualified for
+                    </p>
+                  </div>
+                  <div class="bg-white text-black p-3.5 rounded-2xl">
+                    <p class="font-display font-black text-3xl leading-none">19</p>
+                    <p class="font-extrabold text-xs mt-1.5 leading-tight">
+                      "Stealth startups" offering 0.01% equity &amp; vibes
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="relative z-10 flex items-center justify-between text-xs font-extrabold text-zinc-300">
+                <span>"THRILLED TO ANNOUNCE" COUNT: 3</span>
+                <span class="text-[#00D2B8]">2026</span>
+              </div>
+            </div>
+          `;
+
+        // ------------------------------------------
+        // SLIDE 5: SLACK & DAILY RHYTHM
+        // ------------------------------------------
+        case 4:
+          return `
+            <div class="wrapped-card bg-[#FF5500] text-black p-6 flex flex-col justify-between grain-overlay">
+              <!-- Bauhaus Wavy Blocks -->
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
+                <rect x="200" y="-20" width="180" height="230" rx="40" fill="#E0D7FF"/>
+                <circle cx="70" cy="360" r="110" fill="#141416"/>
+              </svg>
+
+              <div class="relative z-10">
+                <span class="px-3 py-1 rounded-full bg-black text-white font-black text-[11px] uppercase tracking-wider">
+                  YOUR WORKDAY RHYTHM
+                </span>
+                <h3 class="font-display font-black text-[34px] leading-[0.98] tracking-tight text-black mt-3">
+                  Peak Panic<br/>Productivity:
+                </h3>
+              </div>
+
+              <div class="relative z-10 my-auto space-y-3">
+                <div class="bg-black text-white p-4 rounded-2xl shadow-xl">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-[#CCFF00] uppercase">Golden Hour</span>
+                    <span class="text-xs bg-white/15 px-2 py-0.5 rounded-full font-bold">🟢 Active</span>
+                  </div>
+                  <p class="font-display font-black text-3xl text-white mt-1">
+                    4:47 PM – 5:01 PM
+                  </p>
+                  <p class="text-xs text-zinc-300 mt-1">
+                    14 minutes of furious typing after 6 hours of "aligning."
+                  </p>
+                </div>
+
+                <div class="bg-[#E0D7FF] border-2 border-black p-3.5 rounded-2xl">
+                  <div class="flex items-center justify-between text-xs font-black">
+                    <span>"Hope this email finds you well"</span>
+                    <span class="bg-black text-white px-2 py-0.5 rounded-lg">618 sent</span>
+                  </div>
+                  <p class="text-[11px] font-bold text-zinc-800 mt-1">
+                    Spoiler: It did not find them well.
+                  </p>
+                </div>
+              </div>
+
+              <div class="relative z-10 flex items-center justify-between text-white text-xs font-black">
+                <span>FAVORITE STATUS: 📅 IN A MEETING</span>
+                <span class="text-[#CCFF00]">2026</span>
+              </div>
+            </div>
+          `;
+
+        // ------------------------------------------
+        // SLIDE 6: FINAL SUMMARY RECEIPT CARD
+        // ------------------------------------------
+        case 5:
+        default:
+          return `
+            <div class="wrapped-card bg-[#0A0A0C] text-white p-6 flex flex-col justify-between grain-overlay border-2 border-[#CCFF00]">
+              <!-- Accent Header Wave -->
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 450" fill="none">
+                <path d="M0 0 L360 0 L360 118 Q 180 148 0 118 Z" fill="#CCFF00"/>
+                <circle cx="330" cy="420" r="65" fill="#FF2E93" fill-opacity="0.35"/>
+              </svg>
+
+              <!-- Header on Acid Lime -->
+              <div class="relative z-10 text-black">
+                <div class="flex items-center justify-between">
+                  <span class="font-black text-[11px] uppercase tracking-widest">2026 LINKEDIN WRAPPED</span>
+                  <span class="font-black text-xs bg-black text-[#CCFF00] px-2 py-0.5 rounded">in</span>
+                </div>
+                <h3 class="font-display font-black text-2xl leading-tight mt-1 truncate">
+                  ${safeName}
+                </h3>
+                <p class="text-[11px] font-extrabold opacity-80 truncate">${safeRole}</p>
+              </div>
+
+              <!-- Persona Badge -->
+              <div class="relative z-10 mt-3 bg-gradient-to-r from-[#FF2E93] to-[#7C3AED] p-3.5 rounded-2xl shadow-lg">
+                <span class="text-[10px] font-black uppercase tracking-wider text-white/85 block">
+                  2026 Corporate Archetype
+                </span>
+                <p class="font-display font-black text-lg leading-tight text-white mt-0.5">
+                  ${safePersona}
+                </p>
+              </div>
+
+              <!-- 2x2 Summary Stats Grid -->
+              <div class="relative z-10 grid grid-cols-2 gap-2.5 my-2">
+                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
+                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Meetings Survived</span>
+                  <span class="font-display font-black text-2xl text-[#CCFF00]">${m}</span>
+                </div>
+                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
+                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Could Be Emails</span>
+                  <span class="font-display font-black text-2xl text-[#FF2E93]">${pct}%</span>
+                </div>
+                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
+                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Search Appearances</span>
+                  <span class="font-display font-black text-2xl text-[#00D2B8]">${searches.toLocaleString()}</span>
+                </div>
+                <div class="bg-white/10 p-3 rounded-xl border border-white/10">
+                  <span class="text-[10px] font-bold text-zinc-400 uppercase block">Top Buzzword</span>
+                  <span class="font-extrabold text-sm text-white block mt-1">"Circle Back"</span>
+                </div>
+              </div>
+
+              <!-- Footer -->
+              <div class="relative z-10 flex items-center justify-between pt-1 border-t border-white/15 text-[11px] font-extrabold text-zinc-400">
+                <span>#HumbledAndThrilled</span>
+                <span class="text-[#CCFF00]">WRAPPED.2026</span>
+              </div>
+            </div>
+          `;
+      }
+    }
+
+    // ==========================================
+    // 3. ACCOMPANYING LINKEDIN POST GENERATOR
+    // ==========================================
+    function generateLinkedInPostText() {
+      const m = Number(state.meetings) || 412;
+      const pct = Number(state.emailable) || 94;
+      const emailableCount = Math.round((m * pct) / 100);
+      const inmails = Number(state.inmails) || 47;
+      const searches = Number(state.searches) || 1408;
+
+      if (state.postTone === 'humbled') {
+        return `I’m humbled, thrilled, and mildly caffeinated to share my 2026 LinkedIn Wrapped. 🙏✨
+
+Everyone talks about their Spotify top artists. Nobody talks about the real bangers of Q1–Q4:
+
+📅 ${m} meetings attended (${emailableCount} of which could have been a 2-sentence Slack message)
+🎙️ Top track: "Sorry, I was on mute" (played ${Math.round(m * 0.47)} times)
+👀 ${searches.toLocaleString()} search appearances (mostly coworkers checking if I survived the reorg)
+📩 ${inmails} recruiter InMails offering "fast-paced equity & vibes"
+🏆 2026 Corporate Persona: ${state.persona}
+
+Here’s what 2,080 hours of "circling back" taught me about B2B synergy:
+Nothing. It taught me nothing.
+
+Swipe through my gallery to see the full damage 👉
+
+Agree? Thoughts? Let’s take this offline in the comments. 👇
+
+#LinkedInWrapped #2026Wrapped #CorporateHumor #HumbledAndThrilled #WorkLife #CircleBack`;
+      }
+
+      if (state.postTone === 'burnout') {
+        return `Spotify Wrapped is cool, but here’s my 2026 Work Wrapped instead 📊☕
+
+• ${m} Zoom calls survived
+• ${pct}% could’ve been an email
+• Top phrase: "Per my last email" (89x)
+• Peak productivity window: 4:47 PM – 5:01 PM
+• Archetype: ${state.persona}
+
+Swipe through the carousel for the full fiscal year recap. Which slide hits closest to home? 😅
+
+#WorkWrapped #CorporateLife #LinkedInWrapped #OfficeHumor #2026Recap`;
+      }
+
+      // Friday 4:59 PM tone
+      return `My 2026 LinkedIn Wrapped just dropped and honestly I feel personally attacked. 💀🔥
+
+Highlights from another year of professional nodding:
+→ ${emailableCount} meetings that literally should have been an email
+→ ${searches.toLocaleString()} profile searches with zero context
+→ ${inmails} "exciting stealth opportunity" messages ignored
+→ Official title: ${state.persona}
+
+Swipe the gallery before I put my Slack on snooze until Monday. ✌️
+
+#LinkedInWrapped #FridayMood #CorporateSatire #ThisCouldHaveBeenAnEmail #2026Wrapped`;
+    }
+
+    // ==========================================
+    // 4. RENDERING & INTERACTION LOGIC
+    // ==========================================
+    function renderAll() {
+      // 1. Render Progress Bars
+      const progressContainer = document.getElementById('story-progress-bars');
+      progressContainer.innerHTML = slideTitles
+        .map((_, idx) => {
+          const isActive = idx === state.currentSlide;
+          const isPast = idx < state.currentSlide;
+          const widthClass = isActive || isPast ? 'w-full' : 'w-0';
+          return `
+            <button onclick="goToSlide(${idx})" aria-label="Go to slide ${idx + 1}" class="h-1.5 bg-white/20 rounded-full overflow-hidden cursor-pointer">
+              <div class="h-full bg-[#CCFF00] story-bar-fill ${widthClass}"></div>
+            </button>
+          `;
+        })
+        .join('');
+
+      // 2. Render Active Story Slide
+      const activeStage = document.getElementById('active-slide-stage');
+      activeStage.innerHTML = getSlideHTML(state.currentSlide);
+
+      // 3. Render Quick Slide Pills
+      const pillsContainer = document.getElementById('slide-pills');
+      pillsContainer.innerHTML = slideTitles
+        .map((title, idx) => {
+          const active = idx === state.currentSlide;
+          return `
+            <button onclick="goToSlide(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+              active
+                ? 'bg-[#CCFF00] text-black shadow-md'
+                : 'bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white'
+            }">
+              ${title}
+            </button>
+          `;
+        })
+        .join('');
+
+      // 4. Render All 6 Cards in Grid View
+      const gridContainer = document.getElementById('all-slides-grid');
+      gridContainer.innerHTML = slideTitles
+        .map((title, idx) => {
+          return `
+            <div class="flex flex-col items-center gap-2.5">
+              <div onclick="downloadSingleSlideByIndex(${idx})" title="Click to download ${title} as PNG" class="cursor-pointer transition transform hover:scale-[1.02]">
+                ${getSlideHTML(idx)}
+              </div>
+              <button onclick="downloadSingleSlideByIndex(${idx})" class="text-xs font-bold text-zinc-300 hover:text-[#CCFF00] flex items-center gap-1.5 cursor-pointer">
+                <span>⬇️ Download ${title}.png</span>
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      // 5. Update LinkedIn Post Textarea
+      const postBox = document.getElementById('linkedin-post-text');
+      postBox.value = generateLinkedInPostText();
+      updateCharCount();
+    }
+
+    function updateState(key, value) {
+      state[key] = value;
+      renderAll();
+    }
+
+    function goToSlide(index) {
+      state.currentSlide = (index + slideTitles.length) % slideTitles.length;
+      renderAll();
+    }
+
+    function nextSlide() {
+      goToSlide(state.currentSlide + 1);
+    }
+
+    function prevSlide() {
+      goToSlide(state.currentSlide - 1);
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      const storyContainer = document.getElementById('story-view-container');
+      const gridContainer = document.getElementById('grid-view-container');
+      const btnStory = document.getElementById('btn-mode-story');
+      const btnGrid = document.getElementById('btn-mode-grid');
+
+      if (mode === 'story') {
+        storyContainer.classList.remove('hidden');
+        gridContainer.classList.add('hidden');
+        btnStory.className = 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-[#CCFF00] text-black transition cursor-pointer';
+        btnGrid.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-zinc-300 hover:text-white transition cursor-pointer';
+      } else {
+        storyContainer.classList.add('hidden');
+        gridContainer.classList.remove('hidden');
+        btnGrid.className = 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-[#CCFF00] text-black transition cursor-pointer';
+        btnStory.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-zinc-300 hover:text-white transition cursor-pointer';
+      }
+    }
+
+    function setPostTone(tone) {
+      state.postTone = tone;
+      ['humbled', 'burnout', 'friday'].forEach((t) => {
+        const btn = document.getElementById(`tone-${t}`);
+        if (t === tone) {
+          btn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-extrabold bg-white/15 text-white transition cursor-pointer';
+        } else {
+          btn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-bold text-zinc-400 hover:text-white transition cursor-pointer';
+        }
+      });
+      const postBox = document.getElementById('linkedin-post-text');
+      postBox.value = generateLinkedInPostText();
+      updateCharCount();
+    }
+
+    function randomizeStats() {
+      const pick = randomPresets[Math.floor(Math.random() * randomPresets.length)];
+      state.name = pick.name;
+      state.role = pick.role;
+      state.meetings = pick.meetings;
+      state.emailable = pick.emailable;
+      state.inmails = pick.inmails;
+      state.searches = pick.searches;
+      state.persona = pick.persona;
+
+      // Sync form inputs
+      document.getElementById('input-name').value = state.name;
+      document.getElementById('input-role').value = state.role;
+      document.getElementById('input-meetings').value = state.meetings;
+      document.getElementById('input-emailable').value = state.emailable;
+      document.getElementById('input-inmails').value = state.inmails;
+      document.getElementById('input-searches').value = state.searches;
+      document.getElementById('input-persona').value = state.persona;
+
+      renderAll();
+      showToast('🎲 Generated fresh corporate stats!');
+    }
+
+    function updateCharCount() {
+      const postBox = document.getElementById('linkedin-post-text');
+      document.getElementById('char-count').textContent = `${postBox.value.length} chars`;
+    }
+
+    document.getElementById('linkedin-post-text').addEventListener('input', updateCharCount);
+
+    // ==========================================
+    // 5. CLIPBOARD & PNG EXPORT ENGINE
+    // ==========================================
+    function copyLinkedInPost() {
+      const textarea = document.getElementById('linkedin-post-text');
+      textarea.select();
+      textarea.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast('📋 LinkedIn post copied to clipboard!');
+      } catch (err) {
+        showToast('⚠️ Select the text and press Ctrl+C / Cmd+C');
+      }
+    }
+
+    async function renderSlideToBlob(index) {
+      const staging = document.getElementById('export-staging-area');
+      staging.innerHTML = getSlideHTML(index);
+      const cardEl = staging.firstElementChild;
+      // Enforce exact 360x450 base size before 3x scale (= 1080x1350 LinkedIn portrait HD)
+      cardEl.style.width = '360px';
+      cardEl.style.height = '450px';
+      cardEl.style.borderRadius = '0px'; // Clean sharp corners for LinkedIn gallery slides
+
+      const canvas = await html2canvas(cardEl, {
+        scale: 3,
+        useCORS: true,
+        backgroundColor: '#0D0D11',
+        logging: false,
+      });
+
+      staging.innerHTML = '';
+      return canvas.toDataURL('image/png');
+    }
+
+    function triggerDownload(dataUrl, filename) {
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    async function downloadSingleSlideByIndex(index) {
+      try {
+        showToast(`🖼️ Rendering Slide ${index + 1}...`);
+        const dataUrl = await renderSlideToBlob(index);
+        triggerDownload(dataUrl, `linkedin-wrapped-2026-slide-${index + 1}.png`);
+        showToast(`✅ Downloaded Slide ${index + 1} (1080×1350)!`);
+      } catch (err) {
+        console.error(err);
+        showToast('⚠️ Could not export slide image.');
+      }
+    }
+
+    function downloadCurrentSlide() {
+      downloadSingleSlideByIndex(state.currentSlide);
+    }
+
+    async function downloadAllSlides() {
+      const btn = document.getElementById('download-all-btn');
+      const label = document.getElementById('download-all-label');
+      btn.disabled = true;
+
+      try {
+        for (let i = 0; i < slideTitles.length; i++) {
+          label.textContent = `Exporting ${i + 1}/6...`;
+          const dataUrl = await renderSlideToBlob(i);
+          triggerDownload(dataUrl, `linkedin-wrapped-2026-slide-${i + 1}.png`);
+          // Brief pause so browser allows multiple sequential file downloads cleanly
+          await new Promise((r) => setTimeout(r, 350));
+        }
+        showToast('🎉 All 6 LinkedIn Wrapped PNGs downloaded!');
+      } catch (err) {
+        console.error(err);
+        showToast('⚠️ Error exporting slides.');
+      } finally {
+        btn.disabled = false;
+        label.textContent = 'Download All 6 PNGs';
+      }
+    }
+
+    // ==========================================
+    // 6. HELPERS & KEYBOARD / SWIPE NAVIGATION
+    // ==========================================
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-msg');
+      msgEl.textContent = message;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3000);
+    }
+
+    // Keyboard Left/Right Arrow support when not typing in an input
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement.tagName.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === 'ArrowRight') nextSlide();
+      if (e.key === 'ArrowLeft') prevSlide();
+    });
+
+    // Touch swipe support on the active story stage
+    let touchStartX = 0;
+    const stageEl = document.getElementById('active-slide-stage');
+    stageEl.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+
+    stageEl.addEventListener('touchend', (e) => {
+      const diff = e.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(diff) > 40) {
+        if (diff < 0) nextSlide();
+        else prevSlide();
+      }
+    }, { passive: true });
+
+    // Initialize App on Load
+    window.addEventListener('DOMContentLoaded', renderAll);
+  </script>
+</body>
+</html>
